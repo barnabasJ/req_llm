@@ -243,6 +243,7 @@ defmodule ReqLLM.OpenAIPricingContextTest do
       )
 
     on_exit(fn -> :telemetry.detach(handler_id) end)
+    :telemetry.execute([:req_llm, :token_usage], %{}, %{provider: :foreign_request})
     assert :ok = StreamServer.set_telemetry_context(server, telemetry)
 
     send_event(server, %{
