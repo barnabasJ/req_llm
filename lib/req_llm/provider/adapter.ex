@@ -29,7 +29,7 @@ defmodule ReqLLM.Provider.Adapter do
   @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
           {:ok, Req.Request.t()} | {:error, term()}
   def prepare_request(provider_module, operation, model, input, opts) do
-    provider_module.prepare_request(operation, model, input, opts)
+    provider_module.prepare_request(operation, model, input, ReqLLM.TimeoutBudget.without_transport_deadline(opts))
   end
 
   @doc """
@@ -39,7 +39,7 @@ defmodule ReqLLM.Provider.Adapter do
   @spec stream_transport(module(), LLMDB.Model.t(), keyword()) :: :http | :websocket | :in_process
   def stream_transport(provider_module, model, opts) do
     if function_exported?(provider_module, :stream_transport, 2) do
-      provider_module.stream_transport(model, opts)
+      provider_module.stream_transport(model, ReqLLM.TimeoutBudget.without_transport_deadline(opts))
     else
       :http
     end
@@ -52,7 +52,7 @@ defmodule ReqLLM.Provider.Adapter do
   @spec stream_protocol_parser(module(), LLMDB.Model.t(), keyword()) :: function() | nil
   def stream_protocol_parser(provider_module, model, opts) do
     if function_exported?(provider_module, :stream_protocol_parser, 2) do
-      provider_module.stream_protocol_parser(model, opts)
+      provider_module.stream_protocol_parser(model, ReqLLM.TimeoutBudget.without_transport_deadline(opts))
     end
   end
 
@@ -64,7 +64,7 @@ defmodule ReqLLM.Provider.Adapter do
   @spec attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t()} | {:error, term()}
   def attach_stream(provider_module, model, context, opts, finch_name) do
-    provider_module.attach_stream(model, context, opts, finch_name)
+    provider_module.attach_stream(model, context, ReqLLM.TimeoutBudget.without_transport_deadline(opts), finch_name)
   end
 
   @doc """
@@ -76,7 +76,7 @@ defmodule ReqLLM.Provider.Adapter do
           {:ok, Enumerable.t() | ReqLLM.Provider.InProcessStream.t()} | {:error, term()}
   def attach_in_process_stream(provider_module, model, context, opts) do
     if function_exported?(provider_module, :attach_in_process_stream, 3) do
-      provider_module.attach_in_process_stream(model, context, opts)
+      provider_module.attach_in_process_stream(model, context, ReqLLM.TimeoutBudget.without_transport_deadline(opts))
     else
       {:error, {:missing_callback, :attach_in_process_stream, 3}}
     end
@@ -92,7 +92,7 @@ defmodule ReqLLM.Provider.Adapter do
           {:ok, map()} | {:error, term()} | false
   def attach_websocket_stream(provider_module, model, context, opts) do
     with true <- function_exported?(provider_module, :attach_websocket_stream, 3) do
-      provider_module.attach_websocket_stream(model, context, opts)
+      provider_module.attach_websocket_stream(model, context, ReqLLM.TimeoutBudget.without_transport_deadline(opts))
     end
   end
 end
