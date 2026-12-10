@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Retain decoded response activity in native terminal stream metadata, including
+  unconsumed queued chunks. Allow an optional normalized terminal response source
+  to select the actual provider builder, model and context during materialization,
+  without delaying stream handles or adding observer callbacks.
+
 - Keep streaming task hooks out of buffered Req options and provider request bodies.
 
 - Preserve native timeout errors through the Req error pipeline when a bounded

@@ -11,8 +11,22 @@ defmodule ReqLLM.StreamResponse do
   - `stream` - Lazy enumerable of `ReqLLM.StreamChunk` structs for real-time consumption
   - `metadata_handle` - Concurrent handle for metadata collection (usage, finish_reason)
   - `cancel` - Function to terminate streaming and cleanup resources
-  - `model` - Model specification that generated this response
+  - `model` - Initially resolved model specification
   - `context` - Conversation context for multi-turn workflows
+
+  ## Terminal source metadata
+
+  Native stream servers include `response_activity?` in terminal metadata. It is
+  true when a response chunk was decoded, including data still queued for the
+  consumer; pure failure markers do not count as response activity. Returning a
+  stream handle alone does not establish response activity or output commitment.
+
+  A stream composition may supply terminal `response_source` metadata containing
+  a normalized `%LLMDB.Model{}` and `%ReqLLM.Context{}` under `:model` and `:context`.
+  `to_response/1` uses that source's provider builder and native context when
+  materializing the response. The initial handle remains available immediately.
+  Without this optional annotation, existing materialization behavior is unchanged.
+  Malformed source annotations fail explicitly.
 
   ## Usage Patterns
 
@@ -93,7 +107,7 @@ defmodule ReqLLM.StreamResponse do
   - `stream` - Lazy stream of StreamChunk structs
   - `metadata_handle` - Handle collecting usage and finish_reason
   - `cancel` - Function to cancel streaming and cleanup resources
-  - `model` - Model specification that generated this response
+  - `model` - Initially resolved model specification
   - `context` - Conversation context including new messages
   """
   @type t :: %__MODULE__{
@@ -735,17 +749,26 @@ defmodule ReqLLM.StreamResponse do
         {:error, reason}
 
       _metadata ->
-        builder = ResponseBuilder.for_model(stream_response.model)
+        with {:ok, model, context, metadata} <- response_source(stream_response, metadata) do
+          builder = ResponseBuilder.for_model(model)
 
-        result =
-          builder.build_response(
-            chunks,
-            metadata,
-            context: stream_response.context,
-            model: stream_response.model
-          )
+          result = builder.build_response(chunks, metadata, context: context, model: model)
 
-        ReqLLM.Output.Validation.finalize_stream_response(result, output_config)
+          ReqLLM.Output.Validation.finalize_stream_response(result, output_config)
+        end
+    end
+  end
+
+  defp response_source(stream_response, metadata) do
+    case Map.pop(metadata, :response_source) do
+      {nil, metadata} ->
+        {:ok, stream_response.model, stream_response.context, metadata}
+
+      {%{model: %LLMDB.Model{} = model, context: %ReqLLM.Context{} = context}, metadata} ->
+        {:ok, model, context, metadata}
+
+      {_invalid, _metadata} ->
+        {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: "response_source")}
     end
   end
 end

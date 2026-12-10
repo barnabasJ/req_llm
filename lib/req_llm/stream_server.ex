@@ -98,6 +98,7 @@ defmodule ReqLLM.StreamServer do
     status: :init,
     consumer_refs: MapSet.new(),
     metadata: %{},
+    response_activity?: false,
     stream_requested?: false,
     metadata_delivered?: false,
     terminal_delivered?: false,
@@ -1229,12 +1230,21 @@ defmodule ReqLLM.StreamServer do
       state
       | queue: new_queue,
         metadata: updated_metadata,
+        response_activity?: state.response_activity? or Enum.any?(chunks, &response_activity?/1),
         object_acc: new_obj_acc,
         telemetry: telemetry,
         message_acc: message_acc,
         builtin_tool_timing: builtin_timing
     }
   end
+
+  defp response_activity?(%ReqLLM.StreamChunk{type: :meta, metadata: metadata}) do
+    metadata = metadata || %{}
+    failure? = !!Map.get(metadata, :error) || Map.get(metadata, :finish_reason) == :error
+    !failure? || map_size(Map.drop(metadata, [:error, :finish_reason, :terminal?])) > 0
+  end
+
+  defp response_activity?(%ReqLLM.StreamChunk{}), do: true
 
   # The start of a server-side builtin tool call (e.g. a web search) stays
   # visible to stream consumers as `builtin_tool_started: %{id, name, index}`
@@ -1485,6 +1495,7 @@ defmodule ReqLLM.StreamServer do
       state.metadata
       |> Map.put(:status, state.http_status)
       |> Map.put(:headers, state.headers)
+      |> Map.put(:response_activity?, state.response_activity?)
       |> maybe_put_request_id(state.telemetry)
       |> normalize_public_stream_finish_reason()
 
