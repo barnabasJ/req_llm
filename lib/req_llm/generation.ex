@@ -510,7 +510,11 @@ defmodule ReqLLM.Generation do
          {:ok, request} <- Runtime.prepare(plan, context) do
       request
       |> Req.Request.put_private(:req_llm_pricing_context, request_opts[:pricing_context])
-      |> Runtime.execute_prepared(deadline, &handle_generation_response(&1, success_policy), request_opts)
+      |> Runtime.execute_prepared(
+        deadline,
+        &handle_generation_response(&1, success_policy),
+        request_opts
+      )
     end
   end
 

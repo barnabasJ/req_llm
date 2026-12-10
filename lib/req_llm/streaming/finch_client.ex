@@ -174,6 +174,7 @@ defmodule ReqLLM.Streaming.FinchClient do
 
     task_pid =
       Task.Supervisor.async(ReqLLM.TaskSupervisor, fn ->
+        ReqLLM.Streaming.TaskStart.run(opts)
         observer = fixture_observer(fixture_path, http_context, finch_request)
         observer.(:request)
 

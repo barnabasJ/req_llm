@@ -36,6 +36,15 @@ defmodule ReqLLM.Step.ErrorTest do
     assert error.cause == nil
   end
 
+  test "native total and stream-idle timeout classifications survive the error pipeline" do
+    request = Req.new()
+
+    for kind <- [:total, :stream_idle] do
+      error = API.Timeout.exception(kind: kind, timeout: 50)
+      assert {^request, ^error} = Error.handle({request, error})
+    end
+  end
+
   describe "attach/1" do
     test "attaches splode error step and preserves request structure" do
       request = %Req.Request{

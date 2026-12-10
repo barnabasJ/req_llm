@@ -7,6 +7,7 @@ defmodule ReqLLM.ModelInput do
       :stream_transport,
       :defer_http_events_until_telemetry?,
       :on_finch_request,
+      :on_stream_task_start,
       :on_response_status
     ],
     object: [
@@ -14,6 +15,7 @@ defmodule ReqLLM.ModelInput do
       :stream_transport,
       :defer_http_events_until_telemetry?,
       :on_finch_request,
+      :on_stream_task_start,
       :on_response_status
     ],
     rerank: [:query, :documents]

@@ -28,7 +28,7 @@ defmodule ReqLLM.Streaming.InProcessClient do
     with {:ok, stream_result} <-
            Adapter.attach_in_process_stream(provider_mod, model, context, opts),
          {:ok, stream, cancel} <- normalize_stream(stream_result) do
-      start_streaming_task(stream, stream_server_pid, task_supervisor, cancel)
+      start_streaming_task(stream, stream_server_pid, task_supervisor, cancel, opts)
     else
       {:error, reason, cancel} ->
         cancel_stream(cancel)
@@ -52,8 +52,9 @@ defmodule ReqLLM.Streaming.InProcessClient do
     :ok
   end
 
-  defp start_streaming_task(stream, stream_server_pid, task_supervisor, cancel) do
+  defp start_streaming_task(stream, stream_server_pid, task_supervisor, cancel, opts) do
     case Task.Supervisor.async(task_supervisor, fn ->
+           ReqLLM.Streaming.TaskStart.run(opts)
            run_stream(stream, stream_server_pid)
          end) do
       %Task{pid: task_pid} ->

@@ -92,6 +92,12 @@ defmodule ReqLLM.Runtime do
           TimeoutBudget.deadline(),
           (Req.Response.t() -> {:ok, term()} | {:error, term()})
         ) :: {:ok, term()} | {:error, term()}
+  @spec execute_prepared(
+          Req.Request.t(),
+          TimeoutBudget.deadline(),
+          (Req.Response.t() -> {:ok, term()} | {:error, term()}),
+          keyword()
+        ) :: {:ok, term()} | {:error, term()}
   def execute_prepared(request, deadline, result_policy, opts \\ [])
 
   def execute_prepared(%Req.Request{} = request, deadline, result_policy, opts)

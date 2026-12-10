@@ -34,7 +34,7 @@ defmodule ReqLLM.Step.Error do
 
   require ReqLLM.Debug, as: Debug
 
-  @type api_error :: %ReqLLM.Error.API.Request{}
+  @type api_error :: %ReqLLM.Error.API.Request{} | %ReqLLM.Error.API.Timeout{}
 
   @doc """
   Attaches the Splode error handling step to a Req request struct.
@@ -58,6 +58,8 @@ defmodule ReqLLM.Step.Error do
     error = convert_response_to_error(request, response)
     {request, error}
   end
+
+  def handle({request, %ReqLLM.Error.API.Timeout{} = exception}), do: {request, exception}
 
   def handle({request, exception}) when is_exception(exception) do
     error = convert_exception_to_error(request, exception)

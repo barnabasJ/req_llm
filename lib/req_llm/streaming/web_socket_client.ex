@@ -108,6 +108,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
   defp start_streaming_task(config, stream_server_pid, provider_mod, model, context, opts) do
     task_pid =
       Task.Supervisor.async(ReqLLM.TaskSupervisor, fn ->
+        ReqLLM.Streaming.TaskStart.run(opts)
         session = reusable_session(opts)
 
         result =

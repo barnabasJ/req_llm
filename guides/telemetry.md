@@ -707,3 +707,14 @@ If you need observability that covers both sync and streaming, attach to ReqLLM 
 - [Usage & Billing](usage-and-billing.md)
 - [Configuration](configuration.md)
 - [Core Concepts](core-concepts.md)
+
+## Streaming task context
+
+Use `on_stream_task_start: fn -> ... end` to restore request-scoped framework
+context inside each supervised streaming transport task, before its work begins.
+Capture context in the API caller and close over it in this callback. The hook
+runs for HTTP, WebSocket and in-process transports, including a new task created
+for a transport fallback. It does not install an exporter, define a tracing
+protocol or change telemetry payload policy. The callback is transient; do not
+put it in persisted model configuration. Callback failures use the transport's
+normal task failure handling.

@@ -223,6 +223,11 @@ defmodule ReqLLM.Provider.Options do
                                  doc:
                                    "Internal streaming flag used by ReqLLM.Streaming telemetry coordination"
                                ],
+                               on_stream_task_start: [
+                                 type: {:fun, 0},
+                                 doc:
+                                   "Request-scoped zero-argument callback invoked inside each supervised streaming transport task before work begins. Capture framework context in the caller and restore it here. Applies to HTTP, WebSocket and in-process transports."
+                               ],
 
                                # Streaming request hook
                                on_finch_request: [
@@ -298,6 +303,7 @@ defmodule ReqLLM.Provider.Options do
     :api_key,
     :access_token,
     :on_finch_request,
+    :on_stream_task_start,
     :auth_mode,
     :oauth_file,
     :auth_file,
