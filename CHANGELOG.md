@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Keep streaming task hooks out of buffered Req options and provider request bodies.
+
 - Preserve native timeout errors through the Req error pipeline when a bounded
   transport wait expires before the outer request timer.
 

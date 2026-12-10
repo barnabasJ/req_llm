@@ -48,6 +48,44 @@ defmodule ReqLLM.Streaming.TaskStartTest do
     assert Process.get(:synthetic_stream_context) == nil
   end
 
+  test "stream task hooks are ignored by buffered generation and never forwarded to Req" do
+    owner = self()
+
+    body = %{
+      id: "synthetic",
+      model: "gpt-4o-mini",
+      status: "completed",
+      output: [
+        %{
+          type: "message",
+          role: "assistant",
+          content: [%{type: "output_text", text: "hello", annotations: []}]
+        }
+      ],
+      choices: [
+        %{index: 0, message: %{role: "assistant", content: "hello"}, finish_reason: "stop"}
+      ],
+      usage: %{input_tokens: 1, output_tokens: 1, total_tokens: 2}
+    }
+
+    assert {:ok, response} =
+             ReqLLM.generate_text("openai:gpt-4o-mini", "synthetic",
+               api_key: "synthetic-hook",
+               cache: nil,
+               on_stream_task_start: fn -> send(owner, :stream_hook_invoked) end,
+               req_http_options: [
+                 plug: fn conn ->
+                   {:ok, request_body, conn} = Plug.Conn.read_body(conn)
+                   refute request_body =~ "on_stream_task_start"
+                   Req.Test.json(conn, body)
+                 end
+               ]
+             )
+
+    assert ReqLLM.Response.text(response) == "hello"
+    refute_received :stream_hook_invoked
+  end
+
   test "callback runs in the transport task and has request-local captured values" do
     owner = self()
     context = make_ref()
