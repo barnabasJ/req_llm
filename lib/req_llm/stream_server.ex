@@ -1241,7 +1241,9 @@ defmodule ReqLLM.StreamServer do
   defp response_activity?(%ReqLLM.StreamChunk{type: :meta, metadata: metadata}) do
     metadata = metadata || %{}
     failure? = !!Map.get(metadata, :error) || Map.get(metadata, :finish_reason) == :error
-    !failure? || map_size(Map.drop(metadata, [:error, :finish_reason, :terminal?])) > 0
+
+    !failure? ||
+      map_size(Map.drop(metadata, [:error, :error_code, :finish_reason, :terminal?])) > 0
   end
 
   defp response_activity?(%ReqLLM.StreamChunk{}), do: true

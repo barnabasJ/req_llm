@@ -40,4 +40,22 @@ defmodule ReqLLM.StreamServer.ResponseActivityTest do
 
     StreamServer.cancel(server)
   end
+
+  test "a pure native protocol error marker is not response activity" do
+    model = ReqLLM.model!("openai:gpt-4o-mini")
+    server = start_server(provider_mod: ReqLLM.Providers.OpenAI, model: model)
+    _task = mock_http_task(server)
+    :ok = StreamServer.http_event(server, {:status, 200})
+
+    body =
+      "event: error\ndata: {\"type\":\"error\",\"error\":{\"code\":\"rate_limit_exceeded\",\"message\":\"synthetic rejection\"}}\n\n"
+
+    :ok = StreamServer.http_event(server, {:data, body})
+    :ok = StreamServer.http_event(server, :done)
+
+    assert {:ok, %{response_activity?: false, error_code: "rate_limit_exceeded"}} =
+             StreamServer.await_metadata(server, 1_000)
+
+    StreamServer.cancel(server)
+  end
 end
