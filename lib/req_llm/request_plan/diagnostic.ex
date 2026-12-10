@@ -17,7 +17,6 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     :oauth_http_options,
     :on_finch_request,
     :on_stream_task_start,
-    :on_response_status,
     :req_http_options,
     :text,
     :total_timeout_deadline

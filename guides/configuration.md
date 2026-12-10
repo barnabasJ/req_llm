@@ -236,26 +236,6 @@ is checked. Cache hits are not cancelled. Preparation consumes the remaining
 budget but is not interrupted. An expired cutoff prevents a new HTTP attempt;
 a finite nonstream request also releases its I/O task if its caller dies.
 
-### `on_response_status` (per-call text/object generation)
-
-A transient, nonblocking observer receives `%{status: integer()}` for each actual
-HTTP response, including responses that are retried. It receives no headers,
-request content or response body. Observer exceptions, throws and exits are
-ignored so instrumentation cannot change the request result.
-
-```elixir
-owner = self()
-
-ReqLLM.generate_text(model, messages,
-  on_response_status: fn %{status: status} ->
-    send(owner, {:model_http_status, status})
-  end
-)
-```
-
-Keep the observer short and nonblocking. Cache hits, transport failures without
-an HTTP response, and non-HTTP transports do not synthesize a status event.
-
 ### `connect_timeout` (WebSocket default: 10,000ms)
 
 The maximum time allowed for the TCP/TLS connection and HTTP upgrade. It does

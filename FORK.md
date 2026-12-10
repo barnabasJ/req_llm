@@ -5,7 +5,7 @@ This fork tracks `agentjido/req_llm`. Its current upstream base is
 
 The retained additions support an absolute provider-I/O cutoff across preparation,
 transport waits and retries; cancellation when the request owner exits; typed total
-timeout results; actual HTTP status observation; and a request-scoped streaming
+timeout results; and a request-scoped streaming
 task-start callback for native framework context transfer. They do not add Aikido
 or Ash dependencies, application configuration, an exporter or a new transport.
 

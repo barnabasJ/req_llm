@@ -420,7 +420,6 @@ defmodule ReqLLM.Streaming.FinchClient do
       receive_timeout: receive_timeout,
       max_retries: Keyword.get(opts, :max_retries, 3)
     ]
-    |> maybe_put_option(:on_response_status, Keyword.get(opts, :on_response_status))
     |> maybe_put_option(:request_timeout, Keyword.get(opts, :request_timeout))
     |> Keyword.put(:total_timeout_deadline, Keyword.get(opts, :total_timeout_deadline, :infinity))
     |> maybe_put_option(:pool_strategy, pool_strategy(opts))

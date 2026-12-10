@@ -184,14 +184,7 @@ defmodule ReqLLM.RequestBudgetTest do
       ReqLLM.TimeoutBudget.deadline(total_deadline_at: 0)
     end
 
-    assert_raise NimbleOptions.ValidationError, fn ->
-      ReqLLM.TimeoutBudget.request(Req.new(), :infinity, on_response_status: :invalid)
-    end
-
-    assert ReqLLM.Provider.Defaults.filter_req_opts(
-             total_deadline_at: absolute,
-             on_response_status: fn _ -> :ok end
-           ) == []
+    assert ReqLLM.Provider.Defaults.filter_req_opts(total_deadline_at: absolute) == []
   end
 
   test "an absolute cutoff already passed before library entry never opens a wire attempt", ctx do
@@ -247,94 +240,12 @@ defmodule ReqLLM.RequestBudgetTest do
     assert Clock.state(ctx.clock).calls == []
   end
 
-  test "stream observers receive actual retry and success statuses, never headers or content",
-       ctx do
-    owner = self()
-    observer = fn fact -> send(owner, {:http_fact, fact}) end
-
-    wire = fn _, _, acc, callback, _ ->
-      Clock.call(ctx.clock, [])
-      status = if length(Clock.state(ctx.clock).calls) == 1, do: 429, else: 206
-      acc = callback.({:status, status}, acc)
-      acc = callback.({:headers, [{"secret", "never-observed"}, {"retry-after", "0"}]}, acc)
-
-      if status == 206 do
-        acc = callback.({:data, "private-content"}, acc)
-        {:ok, acc}
-      else
-        {:ok, acc}
-      end
-    end
-
-    assert {:ok, _} = stream(ctx, wire, on_response_status: observer, max_retries: 1)
-    assert_receive {:http_fact, %{status: 429} = fact1}
-    assert map_size(fact1) == 1
-    assert_receive {:http_fact, %{status: 206} = fact2}
-    assert map_size(fact2) == 1
-    refute_receive {:http_fact, _}
-  end
-
-  test "Req observer sees each actual status before decoding, preserving original response and errors",
-       ctx do
-    owner = self()
-    observer = fn fact -> send(owner, {:http_fact, fact}) end
-
-    req =
-      request(ctx, fn request ->
-        Clock.call(ctx.clock, [])
-        status = if length(Clock.state(ctx.clock).calls) == 1, do: 429, else: 201
-
-        {request,
-         Req.Response.new(
-           status: status,
-           body: "private",
-           headers: [{"secret", "hidden"}, {"retry-after", "0"}]
-         )}
-      end)
-
-    req = Req.Request.put_private(req, :req_llm_response_status_observer, observer)
-    assert {:ok, %Req.Response{status: 201, body: "private"}} = Req.request(req)
-    assert_receive {:http_fact, %{status: 429} = fact1}
-    assert map_size(fact1) == 1
-    assert_receive {:http_fact, %{status: 201} = fact2}
-    assert map_size(fact2) == 1
-    refute_receive {:http_fact, _}
-  end
-
-  test "observer failures never alter streaming or nonstreaming transport behavior", ctx do
-    for observer <- [
-          fn _ -> raise "private" end,
-          fn _ -> throw(:private) end,
-          fn _ -> exit(:private) end
-        ] do
-      wire = fn _, _, acc, callback, _ -> {:ok, callback.({:status, 202}, acc)} end
-      assert {:ok, [{:status, 202}]} = stream(ctx, wire, on_response_status: observer)
-
-      req =
-        Req.new(
-          url: "https://unused.invalid",
-          adapter: fn request -> {request, Req.Response.new(status: 204)} end
-        )
-
-      assert {:ok, %Req.Response{status: 204}} =
-               ReqLLM.TimeoutBudget.request(req, :infinity, on_response_status: observer)
-    end
-  end
-
-  test "status observer and captured cutoff survive Finch option assembly", ctx do
-    observer = fn _ -> :ok end
-
-    opts =
-      ReqLLM.Streaming.FinchClient.stream_options(%{},
-        total_timeout_deadline: ctx.deadline,
-        on_response_status: observer
-      )
-
-    assert opts[:on_response_status] == observer
+  test "captured cutoff survives Finch option assembly", ctx do
+    opts = ReqLLM.Streaming.FinchClient.stream_options(%{}, total_timeout_deadline: ctx.deadline)
     assert opts[:total_timeout_deadline] == ctx.deadline
   end
 
-  test "native nonstream total timer kills blocked I/O without invented status" do
+  test "native nonstream total timer kills blocked I/O" do
     owner = self()
 
     req =
@@ -354,19 +265,16 @@ defmodule ReqLLM.RequestBudgetTest do
         deadline =
           ReqLLM.TimeoutBudget.deadline(total_deadline_at: System.system_time(:millisecond) + 100)
 
-        ReqLLM.TimeoutBudget.request(req, deadline,
-          on_response_status: fn fact -> send(owner, {:http_fact, fact}) end
-        )
+        ReqLLM.TimeoutBudget.request(req, deadline)
       end)
 
     assert_receive {:wire_entered, wire_pid}
     monitor = Process.monitor(wire_pid)
     assert {:error, %ReqLLM.Error.API.Timeout{kind: :total}} = Task.await(task, 1_000)
     assert_receive {:DOWN, ^monitor, :process, ^wire_pid, :killed}
-    refute_receive {:http_fact, _}
   end
 
-  test "native stream cancellation stops attached I/O with no retry or made-up status", ctx do
+  test "native stream cancellation stops attached I/O without retry", ctx do
     owner = self()
     model = %LLMDB.Model{id: "test", provider: :openai}
 
@@ -383,10 +291,7 @@ defmodule ReqLLM.RequestBudgetTest do
           end
         end
 
-        stream(ctx, wire,
-          max_retries: 10,
-          on_response_status: fn fact -> send(owner, {:http_fact, fact}) end
-        )
+        stream(ctx, wire, max_retries: 10)
       end)
 
     assert_receive {:stream_wire_entered, wire_pid}
@@ -395,14 +300,11 @@ defmodule ReqLLM.RequestBudgetTest do
     assert_receive {:DOWN, ref, :process, ^wire_pid, _}
     assert ref == task.ref
     refute_receive {:stream_wire_entered, _}
-    refute_receive {:http_fact, _}
     if Process.alive?(server), do: GenServer.stop(server)
   end
 
   @tag :integration
-  test "public generation carries validated absolute deadline and real success status through the native provider" do
-    owner = self()
-
+  test "public generation carries validated absolute deadline through the native provider" do
     body =
       Jason.encode!(%{
         id: "synthetic",
@@ -428,20 +330,15 @@ defmodule ReqLLM.RequestBudgetTest do
                api_key: "synthetic",
                base_url: "http://127.0.0.1:#{port}/v1",
                total_deadline_at: absolute,
-               on_response_status: fn fact -> send(owner, {:http_fact, fact}) end,
                max_retries: 0
              )
 
     assert ReqLLM.Response.text(response) == "hello"
-    assert_receive {:http_fact, %{status: 200} = fact}
-    assert map_size(fact) == 1
     assert :ok == Task.await(server)
   end
 
   @tag :integration
-  test "public HTTP stream carries deadline and observer through Finch into actual status and output" do
-    owner = self()
-
+  test "public HTTP stream carries deadline through Finch into streamed output" do
     body =
       "data: " <>
         Jason.encode!(%{
@@ -467,20 +364,15 @@ defmodule ReqLLM.RequestBudgetTest do
                api_key: "synthetic",
                base_url: "http://127.0.0.1:#{port}/v1",
                total_deadline_at: absolute,
-               on_response_status: fn fact -> send(owner, {:http_fact, fact}) end,
                max_retries: 0
              )
 
     assert ReqLLM.StreamResponse.text(response) == "hello"
-    assert_receive {:http_fact, %{status: 206} = fact}
-    assert map_size(fact) == 1
     assert :ok == Task.await(server)
   end
 
   @tag :integration
-  test "LM Studio keeps its finite deadline at the transport boundary and reports actual status" do
-    owner = self()
-
+  test "LM Studio keeps its finite deadline at the transport boundary during streamed output" do
     body =
       "data: " <>
         Jason.encode!(%{
@@ -508,12 +400,10 @@ defmodule ReqLLM.RequestBudgetTest do
              ReqLLM.stream_text(model, "synthetic prompt",
                base_url: "http://127.0.0.1:#{port}/v1",
                total_deadline_at: absolute,
-               on_response_status: fn fact -> send(owner, {:http_fact, fact}) end,
                max_retries: 0
              )
 
     assert ReqLLM.StreamResponse.text(response) == "hello"
-    assert_receive {:http_fact, %{status: 200}}
     assert :ok == Task.await(server)
   end
 
@@ -557,12 +447,10 @@ defmodule ReqLLM.RequestBudgetTest do
              ReqLLM.stream_text(model, "synthetic prompt",
                base_url: "http://127.0.0.1:#{port}/v1",
                total_deadline_at: absolute,
-               on_response_status: fn fact -> send(owner, {:http_fact, fact}) end,
                max_retries: 0
              )
 
     assert_receive :lmstudio_wire_opened
-    assert_receive {:http_fact, %{status: 200}}
     error = assert_raise ReqLLM.Error.API.Stream, fn -> ReqLLM.StreamResponse.text(response) end
     assert %ReqLLM.Error.API.Timeout{kind: :total} = error.cause
     assert {:error, :closed} = Task.await(server, 2_000)

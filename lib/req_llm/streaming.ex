@@ -72,7 +72,6 @@ defmodule ReqLLM.Streaming do
 
     * `:receive_timeout` - Provider transport inactivity timeout in milliseconds
     * `:total_deadline_at` - Absolute Unix-millisecond provider-I/O cutoff; the earlier of this and `:total_timeout` applies. Model resolution, context normalization and cache lookup run before the cutoff is checked. Cache hits are not cancelled. Preparation consumes the remaining budget but is not interrupted.
-    * `:on_response_status` - Transient, nonblocking observer receiving only `%{status: integer()}` for actual HTTP responses; no event is synthesized for cache hits or non-HTTP transports
     * `:total_timeout` - Provider-I/O budget in milliseconds, including retries; preparation consumes the budget but is not interrupted
     * `:stream_idle_timeout` - Optional timeout between semantic stream updates
     * `:metadata_timeout` - Maximum metadata inactivity in milliseconds, or `:infinity`

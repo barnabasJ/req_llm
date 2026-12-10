@@ -268,11 +268,6 @@ defmodule ReqLLM.Provider.Options do
                                  doc:
                                    "Absolute Unix-millisecond provider-I/O cutoff, including retries. The earlier of this and total_timeout applies. Checked after model/context/cache work; cache hits are not cancelled. Preparation consumes the budget but is not interrupted."
                                ],
-                               on_response_status: [
-                                 type: {:fun, 1},
-                                 doc:
-                                   "Transient per-request observer receiving %{status: integer()} for each actual HTTP response. Receives no body or headers. Exceptions, throws and exits are ignored; keep it nonblocking."
-                               ],
                                total_timeout: [
                                  type: {:or, [:pos_integer, {:in, [:infinity]}]},
                                  doc:

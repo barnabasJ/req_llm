@@ -161,17 +161,6 @@ defmodule ReqLLM.TimeoutBudget do
 
   @spec request(Req.Request.t(), deadline()) ::
           {:ok, Req.Response.t()} | {:error, Exception.t()}
-  @spec request(Req.Request.t(), deadline(), keyword()) ::
-          {:ok, Req.Response.t()} | {:error, Exception.t()}
-  def request(request, deadline, opts) do
-    schema = ReqLLM.Provider.Options.generation_subset_schema([:on_response_status])
-    validated = NimbleOptions.validate!(Keyword.take(opts, [:on_response_status]), schema)
-
-    request
-    |> Req.Request.put_private(:req_llm_response_status_observer, validated[:on_response_status])
-    |> request(deadline)
-  end
-
   def request(%Req.Request{} = request, :infinity) do
     request |> ReqLLM.Transport.attach() |> Req.request()
   end

@@ -31,23 +31,9 @@ defmodule ReqLLM.Transport do
   def run(%Req.Request{} = request) do
     deadline = ReqLLM.TimeoutBudget.request_deadline(request)
 
-    result =
-      if deadline == :infinity,
-        do: run_adapter(request),
-        else: run_bounded_adapter(request, deadline)
-
-    case result do
-      {_request, %Req.Response{status: status}} ->
-        ReqLLM.ResponseStatus.notify(
-          Req.Request.get_private(request, :req_llm_response_status_observer),
-          status
-        )
-
-      _ ->
-        :ok
-    end
-
-    result
+    if deadline == :infinity,
+      do: run_adapter(request),
+      else: run_bounded_adapter(request, deadline)
   end
 
   defp run_bounded_adapter(request, deadline) do

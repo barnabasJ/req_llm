@@ -43,19 +43,10 @@ defmodule ReqLLM.Streaming.Retry do
         stream_fun: stream_fun,
         max_retries: max_retries,
         on_retry: Keyword.get(opts, :on_retry),
-        on_response_status: response_status_observer(opts),
         deadline: Keyword.get(opts, :total_timeout_deadline, :infinity)
       },
       0
     )
-  end
-
-  defp response_status_observer(opts) do
-    schema = ReqLLM.Provider.Options.generation_subset_schema([:on_response_status])
-
-    NimbleOptions.validate!(Keyword.take(opts, [:on_response_status]), schema)[
-      :on_response_status
-    ]
   end
 
   defp do_stream(
@@ -75,11 +66,6 @@ defmodule ReqLLM.Streaming.Retry do
     }
 
     wrapped_callback = fn event, wrapped_acc ->
-      case event do
-        {:status, status} -> ReqLLM.ResponseStatus.notify(params.on_response_status, status)
-        _ -> :ok
-      end
-
       apply_callback(event, wrapped_acc, callback)
     end
 

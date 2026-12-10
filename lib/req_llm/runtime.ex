@@ -27,7 +27,7 @@ defmodule ReqLLM.Runtime do
   def execute(%RequestPlan{transport: :req} = plan, input, deadline, result_policy)
       when is_function(result_policy, 1) do
     with {:ok, request} <- prepare(plan, input) do
-      execute_prepared(request, deadline, result_policy, plan.options)
+      execute_prepared(request, deadline, result_policy)
     end
   end
 
@@ -92,17 +92,9 @@ defmodule ReqLLM.Runtime do
           TimeoutBudget.deadline(),
           (Req.Response.t() -> {:ok, term()} | {:error, term()})
         ) :: {:ok, term()} | {:error, term()}
-  @spec execute_prepared(
-          Req.Request.t(),
-          TimeoutBudget.deadline(),
-          (Req.Response.t() -> {:ok, term()} | {:error, term()}),
-          keyword()
-        ) :: {:ok, term()} | {:error, term()}
-  def execute_prepared(request, deadline, result_policy, opts \\ [])
-
-  def execute_prepared(%Req.Request{} = request, deadline, result_policy, opts)
+  def execute_prepared(%Req.Request{} = request, deadline, result_policy)
       when is_function(result_policy, 1) do
-    with {:ok, response} <- TimeoutBudget.request(request, deadline, opts) do
+    with {:ok, response} <- TimeoutBudget.request(request, deadline) do
       result_policy.(response)
     end
   end
