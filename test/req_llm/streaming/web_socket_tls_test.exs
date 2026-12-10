@@ -15,7 +15,12 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
         {:web_socket_tls_request, Map.new(conn.req_headers)}
       )
 
-      WebSockAdapter.upgrade(conn, ReqLLM.Streaming.WebSocketTLSTest.Socket, nil, [])
+      WebSockAdapter.upgrade(
+        conn,
+        ReqLLM.Streaming.WebSocketTLSTest.Socket,
+        %{owner: Application.fetch_env!(:req_llm, :web_socket_tls_test_pid)},
+        []
+      )
     end
   end
 
@@ -30,6 +35,9 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
 
     @impl true
     def handle_info(_message, state), do: {:ok, state}
+
+    @impl true
+    def terminate(_reason, state), do: send(state.owner, :web_socket_peer_closed)
   end
 
   setup do
@@ -53,6 +61,33 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
 
     {:ok, url: "wss://localhost:#{port}/socket", cacerts: cacerts}
+  end
+
+  test "an abruptly terminated session owner releases the native WebSocket", %{
+    url: url,
+    cacerts: cacerts
+  } do
+    caller = self()
+
+    owner =
+      spawn(fn ->
+        {:ok, session} =
+          WebSocketSession.start_link(url, cacerts: cacerts, connect_timeout: 1_000)
+
+        send(caller, {:owned_web_socket_session, session})
+
+        receive do
+          :finish -> :ok
+        end
+      end)
+
+    on_exit(fn -> if Process.alive?(owner), do: Process.exit(owner, :kill) end)
+    assert_receive {:owned_web_socket_session, session}
+    assert :ok = WebSocketSession.await_connected(session, 1_000)
+    monitor = Process.monitor(session)
+    Process.exit(owner, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^session, :killed}
+    assert_receive :web_socket_peer_closed, 1_000
   end
 
   test "rejects an untrusted WebSocket certificate", %{url: url} do

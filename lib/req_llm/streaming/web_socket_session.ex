@@ -65,6 +65,8 @@ defmodule ReqLLM.Streaming.WebSocketSession do
 
   @impl GenServer
   def init({url, opts}) do
+    Process.flag(:trap_exit, true)
+
     initial_messages = Keyword.get(opts, :initial_messages, [])
     connect_timeout = Keyword.get(opts, :connect_timeout, 10_000)
 
