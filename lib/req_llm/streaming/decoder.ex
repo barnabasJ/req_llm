@@ -10,7 +10,8 @@ defmodule ReqLLM.Streaming.Decoder do
     :protocol_parser,
     :protocol_state,
     :provider_state,
-    :provider_opts
+    :provider_opts,
+    response_activity?: false
   ]
 
   @type t :: %__MODULE__{
@@ -52,13 +53,18 @@ defmodule ReqLLM.Streaming.Decoder do
   def decode(chunk, %__MODULE__{} = decoder) do
     case decoder.protocol_parser.(chunk, decoder.protocol_state) do
       {:ok, events, protocol_state} ->
-        {chunks, provider_state} = decode_events(events, decoder)
+        {chunks, provider_state, activity?} = decode_events(events, decoder)
 
         terminated? =
           Enum.any?(events, &termination_event?/1) or Enum.any?(chunks, &terminal_chunk?/1)
 
         {:ok, chunks, terminated?,
-         %{decoder | protocol_state: protocol_state, provider_state: provider_state}}
+         %{
+           decoder
+           | protocol_state: protocol_state,
+             provider_state: provider_state,
+             response_activity?: activity?
+         }}
 
       {:incomplete, protocol_state} ->
         {:ok, [], false, %{decoder | protocol_state: protocol_state}}
@@ -72,11 +78,16 @@ defmodule ReqLLM.Streaming.Decoder do
   @spec flush_protocol(t()) :: {[StreamChunk.t()], boolean(), t()}
   def flush_protocol(%__MODULE__{} = decoder) do
     {events, protocol_state} = SSE.flush(decoder.protocol_state)
-    {chunks, provider_state} = decode_events(events, decoder)
+    {chunks, provider_state, activity?} = decode_events(events, decoder)
     terminated? = Enum.any?(events, &termination_event?/1)
 
     {chunks, terminated?,
-     %{decoder | protocol_state: protocol_state, provider_state: provider_state}}
+     %{
+       decoder
+       | protocol_state: protocol_state,
+         provider_state: provider_state,
+         response_activity?: activity?
+     }}
   end
 
   @doc "Flush provider state after the caller has consumed pending protocol chunks."
@@ -136,22 +147,31 @@ defmodule ReqLLM.Streaming.Decoder do
   end
 
   defp decode_events(events, decoder) do
-    {chunks, provider_state} =
-      Enum.reduce(events, {[], decoder.provider_state}, fn event, {acc, provider_state} ->
+    {chunks, provider_state, activity?} =
+      Enum.reduce(events, {[], decoder.provider_state, decoder.response_activity?}, fn event,
+                                                                                       {acc,
+                                                                                        provider_state,
+                                                                                        activity?} ->
         case SSE.process_sse_event(event) do
           nil ->
-            {acc, provider_state}
+            {acc, provider_state, activity?}
 
           processed_event ->
             {new_chunks, provider_state} =
               decode_provider_event(processed_event, decoder, provider_state)
 
-            {Enum.reduce(new_chunks, acc, fn chunk, acc -> [chunk | acc] end), provider_state}
+            {Enum.reduce(new_chunks, acc, fn chunk, acc -> [chunk | acc] end), provider_state,
+             activity? || response_event?(processed_event)}
         end
       end)
 
-    {Enum.reverse(chunks), provider_state}
+    {Enum.reverse(chunks), provider_state, activity?}
   end
+
+  defp response_event?(%{event: "error"}), do: false
+  defp response_event?(%{data: %{"type" => "error"}}), do: false
+  defp response_event?(%{data: %{"error" => error}}) when not is_nil(error), do: false
+  defp response_event?(_), do: true
 
   defp decode_provider_event(event, decoder, provider_state) do
     cond do

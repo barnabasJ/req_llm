@@ -1497,7 +1497,10 @@ defmodule ReqLLM.StreamServer do
       state.metadata
       |> Map.put(:status, state.http_status)
       |> Map.put(:headers, state.headers)
-      |> Map.put(:response_activity?, state.response_activity?)
+      |> Map.put(
+        :response_activity?,
+        state.response_activity? || state.decoder.response_activity?
+      )
       |> maybe_put_request_id(state.telemetry)
       |> normalize_public_stream_finish_reason()
 
